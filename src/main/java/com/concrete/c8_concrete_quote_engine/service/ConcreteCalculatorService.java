@@ -19,30 +19,33 @@ public class ConcreteCalculatorService {
     private static final BigDecimal TWENTY_SEVEN = new BigDecimal("27");
     private static final BigDecimal TWELVE = new BigDecimal("12");
     private static final BigDecimal QUARTER_YARD = new BigDecimal("0.25");
+    private static final BigDecimal CONCRETE_DENSITY_LBS_PER_CU_FT = new BigDecimal("150");
+    private static final BigDecimal TONS_TO_LBS = new BigDecimal("2000");
 
     public ConcreteCalculatorService(PricingProperties pricing) {
         this.pricing = pricing;
     }
 
     public QuoteResponse calculateQuote(QuoteRequest request) {
-        // 1. Raw Cubic Yards: (L * W * (T/12)) / 27
+        // 1. Area calculation
+        BigDecimal areaSqFt = request.lengthFeet().multiply(request.widthFeet());
+
+        // 2. Raw Cubic Yards: (L * W * (T/12)) / 27
         BigDecimal thicknessFeet = request.thicknessInches().divide(TWELVE, MathContext.DECIMAL128);
-        BigDecimal volumeCubicFeet = request.lengthFeet()
-                .multiply(request.widthFeet())
-                .multiply(thicknessFeet);
+        BigDecimal volumeCubicFeet = areaSqFt.multiply(thicknessFeet);
         BigDecimal rawCubicYards = volumeCubicFeet.divide(TWENTY_SEVEN, MathContext.DECIMAL128);
 
-        // 2. Apply Waste
+        // 3. Apply Waste
         BigDecimal wasteFactor = request.customWasteFactor() != null 
                 ? request.customWasteFactor() 
                 : pricing.getDefaultWasteFactor();
         BigDecimal yardsWithWaste = rawCubicYards.multiply(BigDecimal.ONE.add(wasteFactor));
 
-        // 3. Round UP to nearest 0.25 yard
+        // 4. Round UP to nearest 0.25 yard
         BigDecimal billedYards = yardsWithWaste.divide(QUARTER_YARD, 0, RoundingMode.CEILING)
                 .multiply(QUARTER_YARD);
 
-        // 4. Mix Grade & Price Calculation
+        // 5. Mix Grade & Price Calculation
         int mixGradePsi = request.mixGradePsi() != null ? request.mixGradePsi() : 2500;
         BigDecimal gradeSurchargePerYard = pricing.getMixGrades().getOrDefault(mixGradePsi, BigDecimal.ZERO);
         BigDecimal effectivePricePerYard = pricing.getConcretePricePerYard().add(gradeSurchargePerYard);
@@ -52,8 +55,7 @@ public class ConcreteCalculatorService {
         BigDecimal mixGradeSurcharge = billedYards.multiply(gradeSurchargePerYard)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        // 5. Surface Finish Surcharge Calculation
-        BigDecimal areaSqFt = request.lengthFeet().multiply(request.widthFeet());
+        // 6. Surface Finish Surcharge Calculation
         String surfaceFinish = request.surfaceFinish() != null && !request.surfaceFinish().isBlank() 
                 ? request.surfaceFinish().toUpperCase() 
                 : "BROOM";
@@ -61,7 +63,7 @@ public class ConcreteCalculatorService {
         BigDecimal surfaceFinishSurcharge = areaSqFt.multiply(finishPricePerSqFt)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        // 6. Reinforcement Surcharge Calculation
+        // 7. Reinforcement Surcharge Calculation
         String reinforcementType = request.reinforcementType() != null && !request.reinforcementType().isBlank()
                 ? request.reinforcementType().toUpperCase()
                 : "NONE";
@@ -69,13 +71,13 @@ public class ConcreteCalculatorService {
         BigDecimal reinforcementSurcharge = areaSqFt.multiply(reinforcementPricePerSqFt)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        // 7. Vapor Barrier Surcharge Calculation
+        // 8. Vapor Barrier Surcharge Calculation
         boolean vaporBarrier = Boolean.TRUE.equals(request.vaporBarrier());
         BigDecimal vaporBarrierSurcharge = vaporBarrier
                 ? areaSqFt.multiply(pricing.getVaporBarrierPricePerSqFt()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-        // 8. Pumping Surcharge Calculation
+        // 9. Pumping Surcharge Calculation
         String pumpingMethod = request.pumpingMethod() != null && !request.pumpingMethod().isBlank()
                 ? request.pumpingMethod().toUpperCase()
                 : "NONE";
@@ -87,7 +89,7 @@ public class ConcreteCalculatorService {
                 .add(billedYards.multiply(pumpConfig.getPerYardFee()))
                 .setScale(2, RoundingMode.HALF_UP);
 
-        // 9. Long-Distance Haul Surcharge Calculation
+        // 10. Long-Distance Haul Surcharge Calculation
         Integer haulDistanceFeet = request.haulDistanceFeet();
         BigDecimal haulSurcharge;
         if (haulDistanceFeet != null && haulDistanceFeet > pricing.getLongDistanceHaulThresholdFeet()) {
@@ -97,22 +99,85 @@ public class ConcreteCalculatorService {
             haulSurcharge = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
 
-        // 10. Short-Load Fee
+        // 11. Subgrade Excavation Calculation
+        BigDecimal excavationDepthInches = request.excavationDepthInches();
+        BigDecimal excavationCubicYards;
+        BigDecimal excavationSurcharge;
+        if (excavationDepthInches != null && excavationDepthInches.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal excavationDepthFeet = excavationDepthInches.divide(TWELVE, MathContext.DECIMAL128);
+            BigDecimal excavationVolumeCuFt = areaSqFt.multiply(excavationDepthFeet);
+            excavationCubicYards = excavationVolumeCuFt.divide(TWENTY_SEVEN, MathContext.DECIMAL128)
+                    .setScale(4, RoundingMode.HALF_UP);
+            excavationSurcharge = excavationCubicYards.multiply(pricing.getExcavationPricePerCubicYard())
+                    .setScale(2, RoundingMode.HALF_UP);
+        } else {
+            excavationCubicYards = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+            excavationSurcharge = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+
+        // 12. Demolition & Haul-Away Calculation
+        BigDecimal demolitionSqFt = request.demolitionSqFt();
+        BigDecimal demolitionThicknessInches = request.demolitionThicknessInches();
+        BigDecimal demolitionTonnage;
+        BigDecimal demolitionSurcharge;
+        if (demolitionSqFt != null && demolitionSqFt.compareTo(BigDecimal.ZERO) > 0
+                && demolitionThicknessInches != null && demolitionThicknessInches.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal demoThicknessFeet = demolitionThicknessInches.divide(TWELVE, MathContext.DECIMAL128);
+            BigDecimal demoVolumeCuFt = demolitionSqFt.multiply(demoThicknessFeet);
+            BigDecimal demoWeightLbs = demoVolumeCuFt.multiply(CONCRETE_DENSITY_LBS_PER_CU_FT);
+            demolitionTonnage = demoWeightLbs.divide(TONS_TO_LBS, MathContext.DECIMAL128)
+                    .setScale(4, RoundingMode.HALF_UP);
+
+            BigDecimal demoBreakingCost = demolitionSqFt.multiply(pricing.getDemoPricePerSqFt());
+            BigDecimal demoDisposalCost = demolitionTonnage.multiply(pricing.getDemoDisposalPricePerTon());
+            demolitionSurcharge = demoBreakingCost.add(demoDisposalCost).setScale(2, RoundingMode.HALF_UP);
+        } else {
+            demolitionTonnage = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+            demolitionSurcharge = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+
+        // 13. Aggregate Base (Class 2 AB) Calculation
+        BigDecimal aggregateBaseDepthInches = request.aggregateBaseDepthInches();
+        BigDecimal aggregateBaseCubicYards;
+        BigDecimal aggregateBaseSurcharge;
+        if (aggregateBaseDepthInches != null && aggregateBaseDepthInches.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal abDepthFeet = aggregateBaseDepthInches.divide(TWELVE, MathContext.DECIMAL128);
+            BigDecimal abVolumeCuFt = areaSqFt.multiply(abDepthFeet);
+            aggregateBaseCubicYards = abVolumeCuFt.divide(TWENTY_SEVEN, MathContext.DECIMAL128)
+                    .setScale(4, RoundingMode.HALF_UP);
+            aggregateBaseSurcharge = aggregateBaseCubicYards.multiply(pricing.getAggregateBasePricePerCubicYard())
+                    .setScale(2, RoundingMode.HALF_UP);
+        } else {
+            aggregateBaseCubicYards = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+            aggregateBaseSurcharge = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+
+        // 14. Subgrade Compaction Calculation
+        boolean compactionRequired = Boolean.TRUE.equals(request.compactionRequired());
+        BigDecimal compactionSurcharge = compactionRequired
+                ? areaSqFt.multiply(pricing.getCompactionPricePerSqFt()).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        // 15. Short-Load Fee
         BigDecimal shortLoadFee = billedYards.compareTo(pricing.getShortLoadThreshold()) < 0
                 ? pricing.getShortLoadFee()
                 : BigDecimal.ZERO;
         shortLoadFee = shortLoadFee.setScale(2, RoundingMode.HALF_UP);
 
-        // 11. Total Cost
+        // 16. Total Cost
         BigDecimal totalCost = concreteSubtotal
                 .add(surfaceFinishSurcharge)
                 .add(reinforcementSurcharge)
                 .add(vaporBarrierSurcharge)
                 .add(pumpingSurcharge)
                 .add(haulSurcharge)
+                .add(excavationSurcharge)
+                .add(demolitionSurcharge)
+                .add(aggregateBaseSurcharge)
+                .add(compactionSurcharge)
                 .add(shortLoadFee);
 
-        // 12. Financing Options
+        // 17. Financing Options
         List<LoanPaymentOption> financingOptions = pricing.getLoanOptions().stream()
                 .map(option -> calculateLoanOption(totalCost, option.termMonths(), option.annualRate()))
                 .collect(Collectors.toList());
@@ -133,6 +198,18 @@ public class ConcreteCalculatorService {
             pumpingSurcharge,
             haulDistanceFeet,
             haulSurcharge,
+            excavationDepthInches,
+            excavationCubicYards,
+            excavationSurcharge,
+            demolitionSqFt,
+            demolitionThicknessInches,
+            demolitionTonnage,
+            demolitionSurcharge,
+            aggregateBaseDepthInches,
+            aggregateBaseCubicYards,
+            aggregateBaseSurcharge,
+            compactionRequired,
+            compactionSurcharge,
             concreteSubtotal,
             shortLoadFee,
             totalCost,
