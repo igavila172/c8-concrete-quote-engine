@@ -31,6 +31,11 @@ pricing:
       per-yard-fee: 25.00
   long-distance-haul-threshold-feet: 100
   long-distance-haul-fee-per-sq-ft: 0.25
+  excavation-price-per-cubic-yard: 25.00
+  demo-price-per-sq-ft: 2.00
+  demo-disposal-price-per-ton: 60.00
+  aggregate-base-price-per-cubic-yard: 45.00
+  compaction-price-per-sq-ft: 0.35
   loan-options:
     - term-months: 12
       annual-rate: 0.00

@@ -262,4 +262,125 @@ class ConcreteCalculatorServiceTest {
         assertThat(response.haulDistanceFeet()).isEqualTo(120);
         assertThat(response.haulSurcharge()).isEqualByComparingTo("25.00");
     }
+
+    @Test
+    void calculateQuote_Excavation_AppliesSurcharge() {
+        // 10ft x 10ft = 100 sq ft, 6 in excavation depth (0.5 ft)
+        // Volume = 50 cu ft = 1.8519 cu yd
+        // Excavation price = $25.00 / yd3 -> 1.8519 * 25 = 46.30
+        QuoteRequest request = new QuoteRequest(
+            new BigDecimal("10.0"),
+            new BigDecimal("10.0"),
+            new BigDecimal("4.0"),
+            null,
+            2500,
+            "BROOM",
+            "NONE",
+            false,
+            "NONE",
+            null,
+            new BigDecimal("6.0"),
+            null,
+            null,
+            null,
+            false
+        );
+
+        QuoteResponse response = service.calculateQuote(request);
+
+        assertThat(response.excavationDepthInches()).isEqualByComparingTo("6.0");
+        assertThat(response.excavationCubicYards()).isEqualByComparingTo("1.8519");
+        assertThat(response.excavationSurcharge()).isEqualByComparingTo("46.30");
+    }
+
+    @Test
+    void calculateQuote_Demolition_AppliesSurchargeAndTonnage() {
+        // 100 sq ft, 4 in thick demo
+        // Volume = 33.3333 cu ft -> Weight = 5000 lbs = 2.50 tons
+        // Breaking cost = 100 sq ft * $2.00 = $200.00
+        // Disposal cost = 2.50 tons * $60.00 = $150.00
+        // Total demo surcharge = $350.00
+        QuoteRequest request = new QuoteRequest(
+            new BigDecimal("10.0"),
+            new BigDecimal("10.0"),
+            new BigDecimal("4.0"),
+            null,
+            2500,
+            "BROOM",
+            "NONE",
+            false,
+            "NONE",
+            null,
+            null,
+            new BigDecimal("100.0"),
+            new BigDecimal("4.0"),
+            null,
+            false
+        );
+
+        QuoteResponse response = service.calculateQuote(request);
+
+        assertThat(response.demolitionSqFt()).isEqualByComparingTo("100.0");
+        assertThat(response.demolitionThicknessInches()).isEqualByComparingTo("4.0");
+        assertThat(response.demolitionTonnage()).isEqualByComparingTo("2.5000");
+        assertThat(response.demolitionSurcharge()).isEqualByComparingTo("350.00");
+    }
+
+    @Test
+    void calculateQuote_AggregateBase_AppliesSurcharge() {
+        // 10ft x 10ft = 100 sq ft, 4 in AB depth (0.3333 ft)
+        // Volume = 33.3333 cu ft = 1.2346 cu yd
+        // AB price = $45.00 / yd3 -> 1.2346 * 45 = 55.56
+        QuoteRequest request = new QuoteRequest(
+            new BigDecimal("10.0"),
+            new BigDecimal("10.0"),
+            new BigDecimal("4.0"),
+            null,
+            2500,
+            "BROOM",
+            "NONE",
+            false,
+            "NONE",
+            null,
+            null,
+            null,
+            null,
+            new BigDecimal("4.0"),
+            false
+        );
+
+        QuoteResponse response = service.calculateQuote(request);
+
+        assertThat(response.aggregateBaseDepthInches()).isEqualByComparingTo("4.0");
+        assertThat(response.aggregateBaseCubicYards()).isEqualByComparingTo("1.2346");
+        assertThat(response.aggregateBaseSurcharge()).isEqualByComparingTo("55.56");
+    }
+
+    @Test
+    void calculateQuote_Compaction_AppliesSurcharge() {
+        // 100 sq ft, compaction required = true
+        // Compaction price = $0.35 / sq ft -> 100 * 0.35 = $35.00
+        QuoteRequest request = new QuoteRequest(
+            new BigDecimal("10.0"),
+            new BigDecimal("10.0"),
+            new BigDecimal("4.0"),
+            null,
+            2500,
+            "BROOM",
+            "NONE",
+            false,
+            "NONE",
+            null,
+            null,
+            null,
+            null,
+            null,
+            true
+        );
+
+        QuoteResponse response = service.calculateQuote(request);
+
+        assertThat(response.compactionRequired()).isTrue();
+        assertThat(response.compactionSurcharge()).isEqualByComparingTo("35.00");
+    }
 }

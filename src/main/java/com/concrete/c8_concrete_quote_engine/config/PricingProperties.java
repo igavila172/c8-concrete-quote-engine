@@ -22,6 +22,11 @@ public class PricingProperties {
     private Map<String, PumpingMethodConfig> pumpingMethods;
     private Integer longDistanceHaulThresholdFeet;
     private BigDecimal longDistanceHaulFeePerSqFt;
+    private BigDecimal excavationPricePerCubicYard;
+    private BigDecimal demoPricePerSqFt;
+    private BigDecimal demoDisposalPricePerTon;
+    private BigDecimal aggregateBasePricePerCubicYard;
+    private BigDecimal compactionPricePerSqFt;
     private List<LoanOption> loanOptions;
 
     public static class PumpingMethodConfig {
@@ -117,6 +122,31 @@ public class PricingProperties {
         return longDistanceHaulFeePerSqFt != null ? longDistanceHaulFeePerSqFt : new BigDecimal("0.25");
     }
     public void setLongDistanceHaulFeePerSqFt(BigDecimal longDistanceHaulFeePerSqFt) { this.longDistanceHaulFeePerSqFt = longDistanceHaulFeePerSqFt; }
+
+    public BigDecimal getExcavationPricePerCubicYard() {
+        return excavationPricePerCubicYard != null ? excavationPricePerCubicYard : new BigDecimal("25.00");
+    }
+    public void setExcavationPricePerCubicYard(BigDecimal excavationPricePerCubicYard) { this.excavationPricePerCubicYard = excavationPricePerCubicYard; }
+
+    public BigDecimal getDemoPricePerSqFt() {
+        return demoPricePerSqFt != null ? demoPricePerSqFt : new BigDecimal("2.00");
+    }
+    public void setDemoPricePerSqFt(BigDecimal demoPricePerSqFt) { this.demoPricePerSqFt = demoPricePerSqFt; }
+
+    public BigDecimal getDemoDisposalPricePerTon() {
+        return demoDisposalPricePerTon != null ? demoDisposalPricePerTon : new BigDecimal("60.00");
+    }
+    public void setDemoDisposalPricePerTon(BigDecimal demoDisposalPricePerTon) { this.demoDisposalPricePerTon = demoDisposalPricePerTon; }
+
+    public BigDecimal getAggregateBasePricePerCubicYard() {
+        return aggregateBasePricePerCubicYard != null ? aggregateBasePricePerCubicYard : new BigDecimal("45.00");
+    }
+    public void setAggregateBasePricePerCubicYard(BigDecimal aggregateBasePricePerCubicYard) { this.aggregateBasePricePerCubicYard = aggregateBasePricePerCubicYard; }
+
+    public BigDecimal getCompactionPricePerSqFt() {
+        return compactionPricePerSqFt != null ? compactionPricePerSqFt : new BigDecimal("0.35");
+    }
+    public void setCompactionPricePerSqFt(BigDecimal compactionPricePerSqFt) { this.compactionPricePerSqFt = compactionPricePerSqFt; }
 
     public List<LoanOption> getLoanOptions() { return loanOptions; }
     public void setLoanOptions(List<LoanOption> loanOptions) { this.loanOptions = loanOptions; }
